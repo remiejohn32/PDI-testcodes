@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VueShop — Simple Ecommerce</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/styles.css" />
+  </head>
+  <body>
+    <noscript>This app requires JavaScript to run.</noscript>
+
+    <div id="app" class="app-root">
+      <header class="site-header">
+        <div class="container header-inner">
+          <div class="brand" @click="resetFilters">
+            <span class="brand-mark">🛍️</span>
+            <span class="brand-name">VueShop</span>
+          </div>
+
+          <div class="searchbar">
+            <input
+              v-model.trim="searchQuery"
+              class="input"
+              type="search"
+              placeholder="Search products..."
+              aria-label="Search products"
+            />
+          </div>
+
+          <div class="header-actions">
+            <button class="btn btn-ghost" @click="toggleCart" aria-label="Open cart">
+              🛒 <span class="badge" v-if="cartTotalQuantity">{{ cartTotalQuantity }}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container main-grid">
+        <aside class="filters">
+          <h2 class="filters-title">Filters</h2>
+          <div class="filter-group">
+            <label class="label" for="category-select">Category</label>
+            <select id="category-select" class="select" v-model="selectedCategory">
+              <option value="">All</option>
+              <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="label" for="sort-select">Sort by</label>
+            <select id="sort-select" class="select" v-model="sortBy">
+              <option value="featured">Featured</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+              <option value="name-asc">Name: A to Z</option>
+              <option value="name-desc">Name: Z to A</option>
+              <option value="rating-desc">Rating</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <div class="label">Price range</div>
+            <div class="price-range">
+              <input class="input" type="number" v-model.number="priceMin" :min="catalogMinPrice" :max="priceMax" />
+              <span>—</span>
+              <input class="input" type="number" v-model.number="priceMax" :min="priceMin" :max="catalogMaxPrice" />
+            </div>
+          </div>
+          <div class="filter-actions">
+            <button class="btn btn-ghost" @click="resetFilters">Reset</button>
+          </div>
+        </aside>
+
+        <section class="products">
+          <div class="products-toolbar">
+            <div class="results-count">{{ filteredProducts.length }} results</div>
+            <div class="spacer"></div>
+            <button class="btn btn-ghost show-on-mobile" @click="toggleCart">Cart ({{ cartTotalQuantity }})</button>
+          </div>
+
+          <div class="product-grid">
+            <article class="product-card" v-for="product in sortedProducts" :key="product.id">
+              <button class="image-wrap" @click="openProduct(product)" :aria-label="'Open ' + product.name">
+                <img :src="product.image" :alt="product.name" loading="lazy" />
+                <div class="badge badge-card" v-if="product.badge">{{ product.badge }}</div>
+              </button>
+              <div class="product-info">
+                <h3 class="product-title" :title="product.name">{{ product.name }}</h3>
+                <div class="product-meta">
+                  <span class="price">{{ formatCurrency(product.price) }}</span>
+                  <span class="rating" :title="product.rating + ' / 5'">⭐ {{ product.rating.toFixed(1) }}</span>
+                </div>
+                <button class="btn btn-primary btn-block" @click="addToCart(product)" :disabled="product.stock === 0">
+                  <span v-if="product.stock === 0">Out of stock</span>
+                  <span v-else>Add to cart</span>
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container footer-inner">
+          <div>© <span>{{ currentYear }}</span> VueShop. All rights reserved.</div>
+          <div class="footer-links">
+            <a href="#" @click.prevent>Privacy</a>
+            <a href="#" @click.prevent>Terms</a>
+            <a href="#" @click.prevent>Support</a>
+          </div>
+        </div>
+      </footer>
+
+      <!-- Cart Drawer -->
+      <div class="drawer" :class="{ open: isCartOpen }" aria-hidden="true" @click.self="toggleCart">
+        <aside class="drawer-panel" role="dialog" aria-label="Shopping cart">
+          <div class="drawer-header">
+            <h2>Cart</h2>
+            <button class="btn btn-ghost" @click="toggleCart" aria-label="Close cart">✕</button>
+          </div>
+          <div class="drawer-body" v-if="cartItems.length">
+            <div class="cart-item" v-for="item in cartItems" :key="item.product.id">
+              <img class="cart-thumb" :src="item.product.image" :alt="item.product.name" />
+              <div class="cart-details">
+                <div class="cart-title">{{ item.product.name }}</div>
+                <div class="cart-sub">{{ formatCurrency(item.product.price) }}</div>
+                <div class="qty-row">
+                  <button class="btn btn-ghost" @click="decrementQty(item.product.id)" :disabled="item.quantity <= 1">−</button>
+                  <input class="input input-qty" type="number" :min="1" :max="99" v-model.number="item.quantity" @change="changeQty(item.product.id, item.quantity)" />
+                  <button class="btn btn-ghost" @click="incrementQty(item.product.id)">+</button>
+                </div>
+              </div>
+              <div class="cart-line-total">{{ formatCurrency(item.lineTotal) }}</div>
+              <button class="btn btn-ghost btn-remove" @click="removeFromCart(item.product.id)" aria-label="Remove">✕</button>
+            </div>
+          </div>
+          <div class="drawer-empty" v-else>
+            Your cart is empty.
+          </div>
+          <div class="drawer-footer">
+            <div class="cart-summary">
+              <div>Subtotal</div>
+              <div class="sum">{{ formatCurrency(cartSubtotal) }}</div>
+            </div>
+            <button class="btn btn-primary btn-block" :disabled="!cartItems.length" @click="checkout">Checkout</button>
+            <button class="btn btn-ghost btn-block" :disabled="!cartItems.length" @click="clearCart">Clear cart</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Product Modal -->
+      <div class="modal" :class="{ open: isProductOpen }" aria-hidden="true" @click.self="closeProduct">
+        <div class="modal-panel" role="dialog" aria-label="Product details">
+          <div class="modal-header">
+            <h2>{{ activeProduct?.name }}</h2>
+            <button class="btn btn-ghost" @click="closeProduct" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body" v-if="activeProduct">
+            <div class="modal-grid">
+              <img class="modal-image" :src="activeProduct.image" :alt="activeProduct.name" />
+              <div class="modal-info">
+                <div class="modal-price">{{ formatCurrency(activeProduct.price) }}</div>
+                <div class="modal-rating">⭐ {{ activeProduct.rating.toFixed(1) }} · {{ activeProduct.category }}</div>
+                <p class="modal-desc">{{ activeProduct.description }}</p>
+                <div class="modal-actions">
+                  <button class="btn btn-primary" @click="addToCart(activeProduct)">Add to cart</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="assets/app.js"></script>
+  </body>
+  </html>
+
